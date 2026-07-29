@@ -12,7 +12,7 @@ import {
   USER_SECRET,
   USER_SEED,
 } from './common/config.js';
-import { buildProviders, compiledContract, ledger } from './common/contract.js';
+import { buildProviders, compiledContract, ledger, type CircuitId } from './common/contract.js';
 import { createLogger } from './common/logger.js';
 import { buildWallet, getBalances, shutdown } from './common/wallet.js';
 import { makePrivateState } from './common/witnesses.js';
@@ -20,7 +20,6 @@ import { makePrivateState } from './common/witnesses.js';
 const logger = createLogger('user');
 
 type Providers = ReturnType<typeof buildProviders>;
-type CircuitId = 'register' | 'act';
 
 export interface UserRunResult {
   registerTxHash: string;
@@ -36,9 +35,8 @@ const isZero = (b: Uint8Array) => b.every((x) => x === 0);
 
 /**
  * Build + prove one circuit call, then balance the user's OWN side (never DUST), sign,
- * and finalize — binding the user's portion before handoff. The sponsor receives a
- * sealed FinalizedTransaction and can only add fees, never tamper with its contents.
- * (This is the documented order; see the midnight-wallet dust-sponsorship snippet.)
+ * and finalize — binding the user's portion before handoff, so the sponsor receives a
+ * sealed transaction it can only add fees to.
  */
 export async function sponsoredCall(
   user: MidnightWalletProvider,

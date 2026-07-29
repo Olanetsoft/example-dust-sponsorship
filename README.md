@@ -1,18 +1,14 @@
 # Midnight DUST Sponsorship Example
 
-> Attribution: This project is built on the Midnight Network.
-
 A working example of **fee sponsorship** on Midnight: one wallet (the **sponsor**) pays
-the DUST transaction fees for another wallet (the **user**) that holds zero DUST. A
-contract call from the user's identity lands on-chain, with fees paid by the sponsor.
+the DUST transaction fees for another wallet (the **user**) that holds zero DUST.
 
-Crucially, it shows that sponsorship separates **who pays** from **who is authorized**.
-The contract authorizes a caller by proving knowledge of a secret
-(`assert(publicId(secret) == authority)`). The user proves this and runs the action; the
-sponsor pays the fee but **cannot** perform the action, because it does not know the
-secret. (This avoids `ownPublicKey()` for authorization; the
-[security docs](https://docs.midnight.network/compact/smart-contract-security) warn it is
-a prover-controlled witness and must not be trusted as an authenticated caller.)
+Sponsorship separates **who pays** from **who is authorized**. The contract authorizes a
+caller by proving knowledge of a secret (`assert(publicId(secret) == authority)`). The
+user proves this and runs the action; the sponsor pays the fee but **cannot** perform the
+action, because it does not know the secret. This avoids `ownPublicKey()` for
+authorization — the [security docs](https://docs.midnight.network/compact/smart-contract-security)
+warn it is a prover-controlled witness and must not be trusted as an authenticated caller.
 
 ## How it works
 
@@ -42,11 +38,10 @@ flowchart LR
     U5 -- "hex (FinalizedTransaction)" --> S1
 ```
 
-The user is always the prover, so the sponsor never sees the user's private state (its
-secret). The user **balances its own side, signs, and finalizes (binds) first**, then
-hands over a `FinalizedTransaction`. The sponsor can only *add* a DUST fee offer
-(`balanceFinalizedTransaction(['dust'])`); it cannot alter the user's bound contents.
-This is the order used by the official
+The user is always the prover, so the sponsor never sees the user's secret. The user
+**balances its own side, signs, and finalizes (binds) first**, then hands over a
+`FinalizedTransaction` the sponsor can only *add* a DUST fee offer to. This is the order
+used by the official
 [midnight-wallet dust-sponsorship snippet](https://github.com/midnightntwrk/midnight-wallet/blob/main/packages/docs-snippets/src/snippets/dust-sponsorship.ts).
 
 ## Prerequisites
@@ -62,12 +57,8 @@ Start the devnet:
 
 ```bash
 git clone https://github.com/midnightntwrk/midnight-local-dev
-
-# Installation
 cd midnight-local-dev
 npm install
-
-# Quick Start
 npm start
 ```
 

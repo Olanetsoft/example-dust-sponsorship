@@ -5,14 +5,12 @@ import { LocalTestConfiguration, type EnvironmentConfiguration } from '@midnight
 
 // The local devnet (midnightntwrk/midnight-local-dev, node 0.22.x) uses the
 // `undeployed` network id. This must be set before any wallet/provider is built.
-export const NETWORK_ID = 'undeployed';
-setNetworkId(NETWORK_ID);
+setNetworkId('undeployed');
 
 // Endpoints of the running local devnet (standalone.yml fixed ports).
-export const PORTS = { indexer: 8088, node: 9944, proofServer: 6300 } as const;
+const PORTS = { indexer: 8088, node: 9944, proofServer: 6300 } as const;
 
-// testkit's own config object for the local devnet. It builds the indexer/node/
-// proof-server URLs and the Undeployed wallet network id.
+// Builds the indexer/node/proof-server URLs and the Undeployed wallet network id.
 export const env: EnvironmentConfiguration = new LocalTestConfiguration(PORTS);
 
 // Genesis mint wallet — holds all NIGHT minted in the genesis block. Used only by
@@ -39,9 +37,8 @@ export const ttl = () => new Date(Date.now() + 30 * 60 * 1000);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
 
-// Absolute path to the compiled Compact output (keys/ + zkir/ live here).
-// NodeZkConfigProvider resolves relative paths against process.cwd(), so we make
-// it absolute to be safe regardless of where a script is run from.
+// Compiled Compact output (keys/ + zkir/). Absolute, because NodeZkConfigProvider
+// resolves relative paths against process.cwd().
 export const ZK_CONFIG_PATH = path.resolve(repoRoot, 'src', 'managed', 'authorized-action');
 
 export const PRIVATE_STATE_STORE = 'authorized-action-state';

@@ -20,10 +20,9 @@ export interface SponsorServiceHandle {
 }
 
 /**
- * Starts the sponsor HTTP service. The sponsor wallet (holds DUST) accepts a
- * proven-but-unbound (PreBinding) transaction from a user, balances ONLY the DUST
- * side (tokenKindsToBalance: ['dust']), signs its own additions, binds, and submits.
- * The sponsor never touches the user's proof or private state.
+ * Starts the sponsor HTTP service. The sponsor wallet (holds DUST) accepts a user's
+ * already-bound FinalizedTransaction, balances ONLY the DUST side, signs its own fee
+ * additions, and submits. It never touches the user's proof or private state.
  */
 export async function startSponsorService(port = SPONSOR_SERVICE_PORT): Promise<SponsorServiceHandle> {
   const sponsor = await buildWallet(env, SPONSOR_SEED, logger, { requireDust: true });
@@ -48,8 +47,8 @@ export async function startSponsorService(port = SPONSOR_SERVICE_PORT): Promise<
         return;
       }
 
-      // The user already proved, signed, and bound their portion: deserialize the
-      // finalized (Binding) transaction. The sponsor can only add fees to it.
+      // The user already proved, signed, and bound their portion, so the sponsor can
+      // only add fees to it — never alter its contents.
       const finalizedUserTx = Transaction.deserialize<SignatureEnabled, Proof, Binding>(
         'signature',
         'proof',
@@ -63,16 +62,10 @@ export async function startSponsorService(port = SPONSOR_SERVICE_PORT): Promise<
         { shieldedSecretKeys: sponsor.zswapSecretKeys, dustSecretKey: sponsor.dustSecretKey },
         { ttl: ttl(), tokenKindsToBalance: ['dust'] },
       );
-
-      logger.info('signing sponsor fee additions…');
       const signed = await sponsor.wallet.signRecipe(recipe, (payload) =>
         sponsor.unshieldedKeystore.signData(payload),
       );
-
-      logger.info('finalizing…');
       const finalized = await sponsor.wallet.finalizeRecipe(signed);
-
-      logger.info('submitting…');
       const txHash = await sponsor.wallet.submitTransaction(finalized);
       logger.info(`submitted sponsored tx: ${txHash}`);
 
