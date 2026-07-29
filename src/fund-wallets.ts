@@ -29,9 +29,8 @@ export interface FundResult {
 /**
  * Funds the sponsor with NIGHT + DUST and leaves the user with zero DUST.
  *
- * Bootstrap order matters: on a fresh `standalone.yml` devnet the genesis wallet
- * holds all minted NIGHT but its DUST is not yet registered. Register it first so
- * the genesis wallet can pay the fee for the NIGHT transfer to the sponsor.
+ * Order matters: on a fresh devnet the genesis wallet holds all minted NIGHT but is not
+ * yet registered for DUST, so it must register before it can pay for the transfer.
  */
 export async function fundAll(): Promise<FundResult> {
   const genesis = await buildWallet(env, GENESIS_SEED, logger, { requireDust: true });

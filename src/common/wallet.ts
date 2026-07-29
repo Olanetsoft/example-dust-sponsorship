@@ -12,6 +12,7 @@ import {
 } from '@midnight-ntwrk/testkit-js';
 import type { Logger } from 'pino';
 import * as Rx from 'rxjs';
+import { ttl } from './config.js';
 
 const NIGHT = ledger.nativeToken().raw;
 
@@ -25,20 +26,15 @@ export interface Balances {
   dust: bigint;
 }
 
-/**
- * Build a wallet provider from a hex seed and start syncing WITHOUT waiting for
- * funds. (MidnightWalletProvider.start(true) waits for shielded funds via a faucet,
- * which the local devnet does not have — so we always start(false) and wait for
- * sync ourselves.) Returns a synced provider.
- */
+/** Build a wallet provider from a hex seed and return it once synced. */
 export async function buildWallet(
   env: EnvironmentConfiguration,
   seed: string,
   logger: Logger,
   opts: { requireDust?: boolean } = {},
 ): Promise<MidnightWalletProvider> {
-  // Build via FluentWalletBuilder so we can override the dust fee overhead, then
-  // wrap in MidnightWalletProvider (which implements WalletProvider for midnight-js).
+  // Build via FluentWalletBuilder so we can override the dust fee overhead, then wrap in
+  // MidnightWalletProvider, which implements midnight-js's WalletProvider.
   const { wallet, seeds, keystore } = await FluentWalletBuilder.forEnvironment(env)
     .withSeed(seed)
     .withDustOptions({
@@ -57,7 +53,8 @@ export async function buildWallet(
     keystore,
   );
 
-  // start(false): begin syncing without waiting on a (non-existent) faucet.
+  // start(true) waits for shielded funds from a faucet the local devnet does not have,
+  // so sync ourselves instead.
   await provider.start(false);
   await provider.wallet.waitForSyncedState();
   // Fee-paying wallets must have their DUST balance loaded before they transact.
@@ -65,7 +62,14 @@ export async function buildWallet(
   return provider;
 }
 
-export function balancesOf(state: { unshielded?: { balances: Record<string, bigint> }; shielded?: { balances: Record<string, bigint> }; dust?: { balance: (d: Date) => bigint } }): Balances {
+/** The subset of the wallet state this example reads. */
+interface BalanceState {
+  unshielded?: { balances: Record<string, bigint> };
+  shielded?: { balances: Record<string, bigint> };
+  dust?: { balance: (at: Date) => bigint };
+}
+
+function balancesOf(state: BalanceState): Balances {
   const night = (state.unshielded?.balances[NIGHT] ?? 0n) + (state.shielded?.balances[NIGHT] ?? 0n);
   const dust = state.dust?.balance(new Date()) ?? 0n;
   return { night, dust };
@@ -106,20 +110,16 @@ export async function getUnshieldedAddress(provider: MidnightWalletProvider) {
   return provider.wallet.unshielded.getAddress();
 }
 
-/**
- * Transfer unshielded NIGHT from `from` to `toAddress`. The sender pays its own
- * DUST fees (default balancing). Returns the submitted transaction identifier.
- */
+/** Transfer unshielded NIGHT. The sender pays its own DUST fees (default balancing). */
 export async function transferNight(
   from: MidnightWalletProvider,
   toAddress: Awaited<ReturnType<typeof getUnshieldedAddress>>,
   amount: bigint,
 ): Promise<string> {
-  const ttl = new Date(Date.now() + 30 * 60 * 1000);
   const recipe = await from.wallet.transferTransaction(
     [{ type: 'unshielded', outputs: [{ type: NIGHT, receiverAddress: toAddress, amount }] }],
     { shieldedSecretKeys: from.zswapSecretKeys, dustSecretKey: from.dustSecretKey },
-    { ttl },
+    { ttl: ttl() },
   );
   const signed = await from.wallet.signRecipe(recipe, (payload) => from.unshieldedKeystore.signData(payload));
   const finalized = await from.wallet.finalizeRecipe(signed);
@@ -128,7 +128,7 @@ export async function transferNight(
 
 /**
  * Register the wallet's unshielded NIGHT UTXOs for DUST generation, then wait for DUST
- * to appear. Required before a wallet can pay any transaction fees. Mirrors midnight-local-dev.
+ * to appear. Required before a wallet can pay any transaction fees.
  */
 export async function registerNightForDust(provider: MidnightWalletProvider, logger: Logger): Promise<bigint> {
   const state = await Rx.firstValueFrom(provider.wallet.state().pipe(Rx.filter((s) => s.isSynced)));
@@ -142,6 +142,14 @@ export async function registerNightForDust(provider: MidnightWalletProvider, log
     logger.info(`no unregistered NIGHT UTXOs; current DUST: ${dust}`);
     return dust;
   }
+
+  // A registration pays its own fee out of the DUST its UTXOs have generated so far.
+  // Freshly received NIGHT has generated none yet, so registering immediately throws
+  // "Insufficient generated dust to cover registration fee" (and would fail on-chain with
+  // BalanceCheckOverspend) — wait until the projected DUST covers the estimated fee.
+  const { fee } = await provider.wallet.estimateRegistration(unregistered);
+  logger.info(`waiting for ${unregistered.length} NIGHT UTXO(s) to generate the ${fee} DUST registration fee…`);
+  await provider.wallet.waitForGeneratedDust(unregistered, fee);
 
   logger.info(`registering ${unregistered.length} NIGHT UTXO(s) for DUST generation…`);
   const recipe = await provider.wallet.registerNightUtxosForDustGeneration(

@@ -10,10 +10,10 @@ import { makePrivateState } from './common/witnesses.js';
 const logger = createLogger('deploy');
 
 /**
- * Deploys the authorized-action contract using the sponsor wallet, which holds DUST
- * (deployment is itself a fee-paying transaction). Who deploys the contract is
- * independent of the sponsorship flow. The constructor does not read the witness, so
- * the initial private state is irrelevant; `authority` starts unset (zero).
+ * Deploys the authorized-action contract. The sponsor deploys because deployment is
+ * itself a fee-paying transaction; who deploys is independent of the sponsorship flow.
+ * The constructor does not read the witness, so the initial private state is irrelevant
+ * and `authority` starts unset (zero).
  */
 export async function deploy(): Promise<string> {
   const deployer = await buildWallet(env, SPONSOR_SEED, logger, { requireDust: true });
